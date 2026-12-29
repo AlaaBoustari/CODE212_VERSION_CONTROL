@@ -13,13 +13,13 @@ spec:
       labels:
         app: reservations
       annotations:
-        code212.ma/source-commit: "8f3b2cc34819988408e53b8de78b6a12493273d5"
-        code212.ma/build-number: "2"
-        code212.ma/expected-digest: "sha256:b789af2d38b68ef0fbbf3f120e42b5ff2c05237c9baa4335574b7aee78fc4714"
+        code212.ma/source-commit: "c7d747894ac37e52838ee0f8f7ee5e98aff93321"
+        code212.ma/build-number: "1"
+        code212.ma/expected-digest: "sha256:96b0e1c465a7a2a427a572bd982cf6166e1574fb7e73f3ba1a6046d64984ebbd"
     spec:
       containers:
         - name: reservations
-          image: "localhost:5050/code212/reservations@sha256:b789af2d38b68ef0fbbf3f120e42b5ff2c05237c9baa4335574b7aee78fc4714"
+          image: "localhost:5050/code212/reservations@sha256:96b0e1c465a7a2a427a572bd982cf6166e1574fb7e73f3ba1a6046d64984ebbd"
           imagePullPolicy: Always
           ports:
             - name: http
