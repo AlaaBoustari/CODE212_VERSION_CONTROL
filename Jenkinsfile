@@ -10,6 +10,7 @@ pipeline {
         string(name: 'REVISION', defaultValue: '', description: 'SHA Git complet. Vide : révision SCM du job.')
         string(name: 'PROJET', defaultValue: '', description: 'Nom de la soumission. Vide : CI sans écriture en base.')
         booleanParam(name: 'MIGRATION_INVALIDE', defaultValue: false, description: 'Démonstration Flyway rouge.')
+        booleanParam(name: 'PACT_SANS_COMMIT', defaultValue: false, description: 'Démonstration Pact rouge.')
     }
 
     stages {
@@ -37,12 +38,13 @@ pipeline {
                 script {
                     int code = sh(script: '''
                         mvn -B clean verify \
-                            -Ddemo.migration.invalide="$MIGRATION_INVALIDE"
+                            -Ddemo.migration.invalide="$MIGRATION_INVALIDE" \
+                            -Ddemo.pact.sansCommit="$PACT_SANS_COMMIT"
                     ''', returnStatus: true)
                     sh 'mkdir -p target'
                     writeFile file: 'target/resultat-build.json',
                         text: """{"commit":"${env.SHA_SOURCE}","buildNumber":${env.BUILD_NUMBER},"passed":${code == 0}}\n"""
-                    if (params.PROJET && !params.MIGRATION_INVALIDE) {
+                    if (params.PROJET && !params.MIGRATION_INVALIDE && !params.PACT_SANS_COMMIT) {
                         if (code != 0) {
                             sh 'mvn -B -Dmaven.test.skip=true package'
                         }
@@ -59,7 +61,7 @@ pipeline {
             post {
                 always {
                     junit testResults: 'target/surefire-reports/TEST-*.xml', allowEmptyResults: true
-                    archiveArtifacts artifacts: 'target/resultat-build.json',
+                    archiveArtifacts artifacts: 'target/pacts/*.json,target/resultat-build.json',
                         allowEmptyArchive: true
                 }
             }
