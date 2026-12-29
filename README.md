@@ -7,3 +7,7 @@ Construire avec `mvn -B clean verify`, puis lancer `java -jar target/reservation
 Les soumissions sont enregistrées en PostgreSQL et identifiées par le projet et le SHA.
 Avec Docker démarré, Maven lance une base de test. Le paramètre Jenkins
 `MIGRATION_INVALIDE` permet de vérifier le blocage en cas d'erreur de migration.
+
+Le résultat Jenkins contient `commit`, `buildNumber` et `passed`. Le contrat Pact
+est généré dans `target/pacts/`. Le paramètre `PACT_SANS_COMMIT` montre le refus
+d'une réponse qui ne contient plus le SHA.
