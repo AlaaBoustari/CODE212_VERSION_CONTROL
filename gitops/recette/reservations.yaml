@@ -15,11 +15,11 @@ spec:
       annotations:
         code212.ma/source-commit: "c7d747894ac37e52838ee0f8f7ee5e98aff93321"
         code212.ma/build-number: "1"
-        code212.ma/expected-digest: "sha256:81a17689f89f8dc90d0410aa7ffa64a0091710872f900d277167f18e8ae23d0f"
+        code212.ma/expected-digest: "sha256:96b0e1c465a7a2a427a572bd982cf6166e1574fb7e73f3ba1a6046d64984ebbd"
     spec:
       containers:
         - name: reservations
-          image: "localhost:5050/code212/reservations@sha256:81a17689f89f8dc90d0410aa7ffa64a0091710872f900d277167f18e8ae23d0f"
+          image: "localhost:5050/code212/reservations@sha256:96b0e1c465a7a2a427a572bd982cf6166e1574fb7e73f3ba1a6046d64984ebbd"
           imagePullPolicy: Always
           ports:
             - name: http
