@@ -17,7 +17,9 @@ function Git-Sha {
     $sha
 }
 if (-not $CommitRevisions) { throw 'Relancer avec -CommitRevisions pour autoriser les trois commits Git locaux de configuration.' }
-if ((& git branch --show-current).Trim() -ne 'feature/chantier-four') { throw 'Se placer sur feature/chantier-four.' }
+if ((& git branch --show-current).Trim() -notin @('chantier-quatre', 'feature/chantier-four')) {
+    throw 'Se placer sur la branche chantier-quatre.'
+}
 if (@(& git status --porcelain).Count -ne 0) { throw 'Committer les modifications de code avant la demonstration.' }
 $candidateCommit = Git-Sha
 if ($candidateCommit -eq $BaseCommit) { throw 'La revision candidate doit differer de la revision de base.' }
@@ -79,7 +81,12 @@ try {
     function Integrate([string]$File,[string]$Message,[string]$Step) {
         Copy-Item -LiteralPath $File -Destination $manifest
         Checked git @('add','--','gitops/recette/reservations.yaml')
-        Checked git @('commit','-m',$Message)
+        & git diff --cached --quiet -- gitops/recette/reservations.yaml
+        switch ($LASTEXITCODE) {
+            0 { Write-Host 'Manifeste deja integre dans la revision courante.' }
+            1 { Checked git @('commit','-m',$Message) }
+            default { throw 'Impossible de comparer le manifeste GitOps.' }
+        }
         $revision = Git-Sha
         Write-Host "`n=== RECETTE $Step | revision Git $revision ===" -ForegroundColor Cyan
         & (Join-Path $PSScriptRoot 'recette-locale.ps1') -Manifest $manifest -ConfigurationRevision $revision -Evidence (Join-Path $run "$Step-recette.json") -Port $RecipePort

@@ -64,7 +64,7 @@ Dans un autre terminal : `curl -fsS http://127.0.0.1:18080/health`. Relever la r
 
 Le script `ci/demo-chantier4.ps1` prépare, publie et valide deux images dans un registre local dédié, puis réalise trois recettes successives. La stable est construite à partir du commit de fin du chantier 3 (`c7d7478`), la candidate à partir du commit contenant le code du chantier 4. Les deux passent la suite Maven ; les numéros 1 et 2 sont ceux de la démonstration locale, pas des builds Jenkins. Le script produit trois commits **locaux** de configuration après validation de la provenance et n'effectue aucun push. Il remplace uniquement le conteneur de recette qu'il a créé et laisse la version stable active à la fin.
 
-Sur `feature/chantier-four` : committer les fichiers de mise en œuvre du chantier 4, s'assurer que Docker Desktop fonctionne, puis lancer :
+Sur `chantier-quatre` : committer les fichiers de mise en œuvre du chantier 4, s'assurer que Docker Desktop fonctionne, puis lancer :
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File ci/demo-chantier4.ps1 -CommitRevisions

@@ -7,7 +7,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 function Docker-Checked {
-    param([Parameter(ValueFromRemainingArguments=$true)][string[]]$Arguments)
+    param([string[]]$Arguments)
     & docker @Arguments
     if ($LASTEXITCODE -ne 0) { throw "Docker a echoue : $($Arguments -join ' ')" }
 }
@@ -25,18 +25,18 @@ if (-not $reference.EndsWith("@$digest") -or $yaml -notmatch 'path: /health') { 
 if ($ConfigurationRevision -notmatch '^[0-9a-f]{40}$') { throw 'SHA de configuration Git requis' }
 $health = $null; $body = $null; $actualId = $null; $actualReference = $null; $repoDigests = @(); $state = 'DEPLOY_FAILED'; $reason = $null
 try {
-    Docker-Checked pull $reference | Out-Host
-    $image = (Docker-Checked image inspect $reference | ConvertFrom-Json)[0]
+    Docker-Checked @('pull',$reference) | Out-Host
+    $image = (Docker-Checked @('image','inspect',$reference) | ConvertFrom-Json)[0]
     $repoDigests = @($image.RepoDigests)
     if ($reference -notin $repoDigests) { throw 'Le digest tire ne correspond pas au manifeste' }
-    $existing = @(Docker-Checked ps -a --filter "name=^/$Container$" --format '{{.Names}}')
+    $existing = @(Docker-Checked @('ps','-a','--filter',"name=^/$Container$",'--format','{{.Names}}'))
     if ($Container -in $existing) {
-        $previous = (Docker-Checked inspect $Container | ConvertFrom-Json)[0]
+        $previous = (Docker-Checked @('inspect',$Container) | ConvertFrom-Json)[0]
         if ($previous.Config.Labels.'code212.chantier' -ne '4') { throw 'Le conteneur existant ne nous appartient pas' }
-        Docker-Checked rm -f $Container | Out-Host
+        Docker-Checked @('rm','-f',$Container) | Out-Host
     }
-    Docker-Checked run -d --name $Container --label 'code212.chantier=4' -p "127.0.0.1:${Port}:8080" $reference | Out-Host
-    $running = (Docker-Checked inspect $Container | ConvertFrom-Json)[0]
+    Docker-Checked @('run','-d','--name',$Container,'--label','code212.chantier=4','-p',"127.0.0.1:${Port}:8080",$reference) | Out-Host
+    $running = (Docker-Checked @('inspect',$Container) | ConvertFrom-Json)[0]
     $actualId = $running.Image
     $actualReference = $running.Config.Image
     if ($actualReference -ne $reference -or $actualId -ne $image.Id) { throw 'Image executee non conforme' }
