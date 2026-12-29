@@ -9,6 +9,8 @@ pipeline {
     parameters {
         string(name: 'REVISION', defaultValue: '', description: 'SHA Git complet. Vide : révision SCM du job.')
         string(name: 'PROJET', defaultValue: '', description: 'Nom de la soumission. Vide : CI sans écriture en base.')
+        string(name: 'IMAGE_OCI', defaultValue: '', description: 'Dépôt OCI du labo, sans tag.')
+        string(name: 'IMAGE_CANDIDATE', defaultValue: '', description: 'Référence OCI à vérifier. Vide : image publiée par ce build.')
         booleanParam(name: 'MIGRATION_INVALIDE', defaultValue: false, description: 'Démonstration Flyway rouge.')
         booleanParam(name: 'PACT_SANS_COMMIT', defaultValue: false, description: 'Démonstration Pact rouge.')
     }
@@ -54,18 +56,55 @@ pipeline {
                         '''
                     }
                     if (code != 0) {
-                        error('Maven a échoué. Contrôles bloqués.')
+                        error('Maven a échoué. Publication et promotion bloquées.')
                     }
                 }
             }
             post {
                 always {
                     junit testResults: 'target/surefire-reports/TEST-*.xml', allowEmptyResults: true
-                    archiveArtifacts artifacts: 'target/pacts/*.json,target/resultat-build.json',
+                    archiveArtifacts artifacts: 'target/pacts/*.json,target/resultat-build.json,target/bom.json',
                         allowEmptyArchive: true
                 }
             }
         }
 
+        stage('Publier l’image') {
+            when { expression { params.IMAGE_OCI?.trim() } }
+            steps {
+                sh '''
+                    set -eu
+                    tag="$SHA_SOURCE-$(date +%s)-$BUILD_NUMBER"
+                    docker buildx build --push \
+                        --label "org.opencontainers.image.revision=$SHA_SOURCE" \
+                        --tag "$IMAGE_OCI:$tag" --metadata-file target/image-metadata.json .
+                    ci/projets provenance "$SHA_SOURCE" "$BUILD_NUMBER" "$IMAGE_OCI" \
+                        target/image-metadata.json target/provenance.json > target/image-reference.txt
+                    cat target/provenance.json target/image-reference.txt
+                '''
+            }
+            post {
+                always {
+                    archiveArtifacts artifacts: 'target/provenance.json,target/image-reference.txt',
+                        allowEmptyArchive: true, fingerprint: true
+                }
+            }
+        }
+
+        stage('Vérifier avant promotion') {
+            when { expression { params.IMAGE_OCI?.trim() } }
+            steps {
+                sh '''
+                    set -eu
+                    reference=$(cat target/image-reference.txt)
+                    ci/projets verifier target/provenance.json "$SHA_SOURCE" "$BUILD_NUMBER" \
+                        "${IMAGE_CANDIDATE:-$reference}"
+                    docker pull "$reference"
+                    if [ -n "$PROJET" ]; then
+                        ci/projets digest "$PROJET" "$SHA_SOURCE" "$BUILD_NUMBER" "${reference##*@}"
+                    fi
+                '''
+            }
+        }
     }
 }

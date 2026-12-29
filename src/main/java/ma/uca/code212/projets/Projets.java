@@ -15,6 +15,18 @@ public final class Projets {
                 afficher(depot().enregistrerResultat(args[1], args[2], resultat));
             }
             case "digest" -> afficher(depot().enregistrerDigest(args[1], args[2], Integer.parseInt(args[3]), args[4]));
+            case "provenance" -> {
+                var metadata = ClientBuild.JSON.readTree(Path.of(args[4]).toFile());
+                var provenance = new Provenance(args[1], Integer.parseInt(args[2]), args[3],
+                    metadata.path("containerimage.digest").asText());
+                ClientBuild.JSON.writerWithDefaultPrettyPrinter().writeValue(Path.of(args[5]).toFile(), provenance);
+                System.out.println(provenance.reference());
+            }
+            case "verifier" -> {
+                var provenance = ClientBuild.JSON.readValue(Path.of(args[1]).toFile(), Provenance.class);
+                provenance.verifier(args[2], Integer.parseInt(args[3]), args[4]);
+                System.out.println("Image vérifiée : " + provenance.reference());
+            }
             default -> throw new IllegalArgumentException("Commande inconnue : " + args[0]);
         }
     }
