@@ -1,22 +1,3 @@
-def verifierJdk(String version) {
-    ws("${env.WORKSPACE}@jdk${version}") {
-        deleteDir()
-        checkout scm
-        sh 'git checkout --detach "$REVISION_TP" && git rev-parse HEAD && pwd'
-        def image = "maven:3.9.11-eclipse-temurin-${version}"
-        docker.image(image).inside("-v code212-maven-jdk${version}:/root/.m2 -e MAVEN_CONFIG=/root/.m2 -e HOME=/root") {
-            try {
-                sh 'java -version && mvn -version && mvn -B clean verify'
-                sh "mkdir -p rapports/jdk-${version} && cp target/surefire-reports/TEST-*.xml rapports/jdk-${version}/"
-                sh "javap -verbose -classpath target/classes ma.uca.code212.Application | grep 'major version: 61'"
-                archiveArtifacts artifacts: "rapports/jdk-${version}/TEST-*.xml"
-            } finally {
-                junit testResults: 'target/surefire-reports/TEST-*.xml', checksName: "JDK ${version}"
-            }
-        }
-    }
-}
-
 pipeline {
     agent any
 
@@ -26,132 +7,63 @@ pipeline {
     }
 
     parameters {
-        choice(name: 'MODE_JDK', choices: ['parallele', 'sequentiel'], description: 'Ordonnancement des deux builds Maven')
+        string(name: 'REVISION', defaultValue: '', description: 'SHA Git complet. Vide : révision SCM du job.')
+        string(name: 'PROJET', defaultValue: '', description: 'Nom de la soumission. Vide : CI sans écriture en base.')
+        booleanParam(name: 'MIGRATION_INVALIDE', defaultValue: false, description: 'Démonstration Flyway rouge.')
     }
+
     stages {
-        stage('Checkout') {
+        stage('Commit') {
             steps {
+                checkout scm
                 script {
-                    def source = checkout scm
-                    env.REVISION_TP = source.GIT_COMMIT
-                    echo "SHA traité ${env.REVISION_TP}"
+                    if (params.REVISION) {
+                        if (!(params.REVISION ==~ /[0-9a-f]{40}/)) {
+                            error('REVISION doit contenir le SHA Git complet.')
+                        }
+                        sh 'git checkout --detach "$REVISION"'
+                    }
+                    env.SHA_SOURCE = sh(script: 'git rev-parse HEAD', returnStdout: true).trim()
+                    if (params.REVISION && env.SHA_SOURCE != params.REVISION) {
+                        error('La révision construite diffère du SHA demandé.')
+                    }
+                    echo "Commit ${env.SHA_SOURCE}, build ${env.BUILD_NUMBER}"
                 }
             }
         }
 
-        stage('Vérification Maven') {
-            steps {
-                sh 'mvn -B clean verify'
-            }
-            post {
-                success {
-                    recordCoverage tools: [[parser: 'JACOCO', pattern: 'target/site/jacoco/jacoco.xml']],
-                        id: 'jacoco', name: 'JaCoCo', sourceCodeRetention: 'EVERY_BUILD'
-                    archiveArtifacts artifacts: 'target/site/jacoco/jacoco.xml'
-                }
-                always {
-                    junit 'target/surefire-reports/TEST-*.xml'
-                }
-            }
-        }
-        stage('Comparaison JDK 17 et 21') {
+        stage('Vérifications Maven') {
             steps {
                 script {
-                    def jdk17 = { stage('JDK 17') { verifierJdk('17') } }
-                    def jdk21 = { stage('JDK 21') { verifierJdk('21') } }
-                    if (params.MODE_JDK == 'sequentiel') {
-                        jdk17()
-                        jdk21()
-                    } else {
-                        parallel 'Maven JDK 17': jdk17, 'Maven JDK 21': jdk21
+                    int code = sh(script: '''
+                        mvn -B clean verify \
+                            -Ddemo.migration.invalide="$MIGRATION_INVALIDE"
+                    ''', returnStatus: true)
+                    sh 'mkdir -p target'
+                    writeFile file: 'target/resultat-build.json',
+                        text: """{"commit":"${env.SHA_SOURCE}","buildNumber":${env.BUILD_NUMBER},"passed":${code == 0}}\n"""
+                    if (params.PROJET && !params.MIGRATION_INVALIDE) {
+                        if (code != 0) {
+                            sh 'mvn -B -Dmaven.test.skip=true package'
+                        }
+                        sh '''
+                            ci/projets soumettre "$PROJET" "$SHA_SOURCE"
+                            ci/projets resultat "$PROJET" "$SHA_SOURCE" target/resultat-build.json
+                        '''
+                    }
+                    if (code != 0) {
+                        error('Maven a échoué. Contrôles bloqués.')
                     }
                 }
             }
-        }
-        stage('Analyse SonarQube') {
-            when { not { changeRequest() } }
-            steps {
-                withSonarQubeEnv('SonarQube-Code212') {
-                    sh '''
-                        test -d target/classes
-                        test -s target/site/jacoco/jacoco.xml
-                        mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:3.11.0.3922:sonar \
-                            -Dsonar.projectKey=code212-reservations \
-                            -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
-                    '''
+            post {
+                always {
+                    junit testResults: 'target/surefire-reports/TEST-*.xml', allowEmptyResults: true
+                    archiveArtifacts artifacts: 'target/resultat-build.json',
+                        allowEmptyArchive: true
                 }
             }
         }
-        stage('Quality Gate') {
-            when { not { changeRequest() } }
-            steps {
-                timeout(time: 5, unit: 'MINUTES') {
-                    waitForQualityGate abortPipeline: true
-                }
-            }
-        }
-        stage('Archiver le JAR') {
-            when { branch 'main' }
-            steps {
-                sh 'sha256sum target/reservations-1.0.0.jar | tee target/reservations-1.0.0.jar.sha256'
-                archiveArtifacts artifacts: 'target/reservations-1.0.0.jar,target/reservations-1.0.0.jar.sha256',
-                    fingerprint: true
-                stash name: 'jar-valide', includes: 'target/reservations-1.0.0.jar,target/reservations-1.0.0.jar.sha256'
-            }
-        }
-        stage('Approbation') {
-            when {
-                beforeInput true
-                branch 'main'
-            }
-            options {
-                timeout(time: 5, unit: 'MINUTES')
-            }
-            input {
-                id 'promouvoir-jar'
-                message 'Promouvoir le JAR archivé en recette locale ?'
-                ok 'Promouvoir'
-                submitterParameter 'APPROUVE_PAR'
-            }
-            steps {
-                echo "Promotion approuvée par ${env.APPROUVE_PAR}"
-            }
-        }
-        stage('Recette locale') {
-            when { branch 'main' }
-            steps {
-                ws("${env.WORKSPACE}@recette") {
-                    deleteDir()
-                    unstash 'jar-valide'
-                    sh '''
-                        set -eu
-                        sha256sum -c target/reservations-1.0.0.jar.sha256
-                        java -jar target/reservations-1.0.0.jar 8092 > serveur.log 2>&1 &
-                        pid=$!
-                        nettoyage() {
-                            kill "$pid" 2>/dev/null || true
-                            wait "$pid" 2>/dev/null || true
-                            echo "Processus Java arrêté (PID $pid)"
-                        }
-                        trap nettoyage EXIT
-                        trap 'exit 1' HUP INT TERM
-                        for tentative in $(seq 1 15); do
-                            statut=$(curl --max-time 2 -sS -o health.txt -w '%{http_code}' \
-                                http://127.0.0.1:8092/health 2>/dev/null || true)
-                            if [ "$statut" = 200 ] && [ "$(cat health.txt)" = ok ]; then
-                                echo 'GET /health : HTTP 200'
-                                cat health.txt
-                                exit 0
-                            fi
-                            kill -0 "$pid" 2>/dev/null || break
-                            sleep 1
-                        done
-                        cat serveur.log
-                        echo 'Le test de santé a échoué.' >&2
-                        exit 1
-                    '''
-                }
-            }
-        }
+
     }
 }
