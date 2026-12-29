@@ -6,3 +6,4 @@ target/
 /lab/.env
 /lab/.runtime/
 __pycache__/
+.DS_Store
