@@ -13,6 +13,7 @@ pipeline {
         string(name: 'IMAGE_CANDIDATE', defaultValue: '', description: 'Référence OCI à vérifier. Vide : image publiée par ce build.')
         booleanParam(name: 'MIGRATION_INVALIDE', defaultValue: false, description: 'Démonstration Flyway rouge.')
         booleanParam(name: 'PACT_SANS_COMMIT', defaultValue: false, description: 'Démonstration Pact rouge.')
+        booleanParam(name: 'PREPARER_RECETTE', defaultValue: false, description: 'Préparer une proposition GitOps après vérification de provenance.')
     }
 
     stages {
@@ -104,6 +105,22 @@ pipeline {
                         ci/projets digest "$PROJET" "$SHA_SOURCE" "$BUILD_NUMBER" "${reference##*@}"
                     fi
                 '''
+            }
+        }
+
+        stage('Préparer la recette GitOps') {
+            when { expression { params.PREPARER_RECETTE } }
+            steps {
+                sh '''
+                    set -eu
+                    test -n "$IMAGE_OCI"
+                    reference=$(cat target/image-reference.txt)
+                    ci/projets preparer-recette target/resultat-build.json target/provenance.json \
+                        "$SHA_SOURCE" "$BUILD_NUMBER" "$reference" target/reservations-recette.yaml
+                    # Le dépôt Git de configuration ne change qu'après revue de cette proposition.
+                    cat target/reservations-recette.yaml
+                '''
+                archiveArtifacts artifacts: 'target/reservations-recette.yaml', fingerprint: true
             }
         }
     }
