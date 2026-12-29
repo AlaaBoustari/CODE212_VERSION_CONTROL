@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reservations
+  namespace: code212-recette
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: reservations
+  template:
+    metadata:
+      labels:
+        app: reservations
+      annotations:
+        code212.ma/source-commit: "c7d747894ac37e52838ee0f8f7ee5e98aff93321"
+        code212.ma/build-number: "1"
+        code212.ma/expected-digest: "sha256:81a17689f89f8dc90d0410aa7ffa64a0091710872f900d277167f18e8ae23d0f"
+    spec:
+      containers:
+        - name: reservations
+          image: "localhost:5050/code212/reservations@sha256:81a17689f89f8dc90d0410aa7ffa64a0091710872f900d277167f18e8ae23d0f"
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: reservations
+  namespace: code212-recette
+spec:
+  selector:
+    app: reservations
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+  type: ClusterIP
