@@ -1,0 +1,65 @@
+{
+  "consumer": {
+    "name": "code212-projets"
+  },
+  "interactions": [
+    {
+      "description": "le r\u00E9sultat du build",
+      "request": {
+        "method": "GET",
+        "path": "/build-result"
+      },
+      "response": {
+        "body": {
+          "buildNumber": 42,
+          "commit": "cccccccccccccccccccccccccccccccccccccccc",
+          "passed": true
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "matchingRules": {
+          "body": {
+            "$.buildNumber": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.commit": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "[0-9a-f]{40}"
+                }
+              ]
+            },
+            "$.passed": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      }
+    }
+  ],
+  "metadata": {
+    "pact-jvm": {
+      "version": "4.6.17"
+    },
+    "pactSpecification": {
+      "version": "3.0.0"
+    }
+  },
+  "provider": {
+    "name": "resultats-jenkins"
+  }
+}
