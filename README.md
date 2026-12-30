@@ -77,3 +77,29 @@ Pour arrêter les ressources dédiées après la démonstration : `docker stop c
 ### États du suivi de soumissions
 
 La migration Flyway V2 étend les états. Après autorisation de l'encadrant, `ci/projets autoriser-recette PROJET SHA BUILD DIGEST` fait passer `VERIFIED` à `DEPLOYING` uniquement pour le build et le digest déjà attestés. `ci/projets resultat-recette PROJET SHA BUILD DIGEST true|false` enregistre `READY` ou `DEPLOY_FAILED` après contrôle réel. Les commandes exigent les paramètres PostgreSQL du chantier 1. Les tests PostgreSQL vérifient le refus d'une autre image et l'impossibilité d'attribuer un résultat avant autorisation. Le retour en Git à une version déjà validée ne réécrit pas son résultat de build ni son digest historique.
+
+## Chantier 5 : bloquer une version dégradée
+
+Mode exécuté : **simulation locale du déploiement progressif**, avec deux conteneurs Docker et sans cluster. Ni Argo Rollouts ni Prometheus ne sont utilisés. Les latences sont mesurées côté client par `ci/canary.py`.
+
+La variable `DELAY_MS` ralentit `/materiels` et `/reservations` (0 par défaut). `/health` n'est pas ralenti : la version dégradée passe donc le contrôle de santé du chantier 4, et seule la mesure de latence la détecte.
+
+| Règle | Valeur |
+| --- | --- |
+| Métrique | latence p95 des routes métier |
+| Seuil | 300 ms, avec 1 % d'erreurs au maximum |
+| Durée d'observation | 60 s |
+| Minimum | 100 requêtes par version comparée |
+| Part de trafic de la candidate | 20 % |
+
+Le script envoie 10 requêtes par seconde : 2 à la candidate et 8 à la stable. Parmi ces 8, 2 servent de témoin et partent au même moment et sur la même route que celles de la candidate. La décision est `PROMOUVOIR`, `INTERROMPRE` ou `NON_CONCLUANT` si les données ne suffisent pas. Sans promotion, le conteneur candidat est arrêté, puis 20 requêtes vérifient que la stable répond encore.
+
+Prérequis : Docker Desktop, Maven, Java 17+ et Python 3.9+. Après avoir committé les modifications :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File ci/demo-chantier5.ps1
+```
+
+Le script lance `mvn clean verify`, publie l'image, vérifie sa provenance, puis mesure une candidate saine (`DELAY_MS=0`) et une candidate dégradée (`DELAY_MS=400`) avec la même image. Les preuves sont dans `work/chantier-five/<date-heure>/`. Celles du rapport sont conservées dans `mesures/chantier-five/` (JSON de décision et CSV de toutes les requêtes). Les latences varient d'une machine à l'autre.
+
+Tests de la règle : `python -m unittest discover -s ci`. Nettoyage : `docker rm -f code212-chantier5-stable code212-chantier5-candidate code212-chantier5-registry`.
