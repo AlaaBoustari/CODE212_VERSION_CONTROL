@@ -80,6 +80,41 @@ public final class DepotSoumissions {
         }
     }
 
+    // L'autorisation conserve le digest déjà attesté ; elle ne permet jamais de le remplacer.
+    public Soumission autoriserRecette(String projet, String commit, int buildNumber, String digest)
+        throws SQLException {
+        return transitionRecette(projet, commit, buildNumber, digest,
+            Soumission.Statut.VERIFIED, Soumission.Statut.DEPLOYING);
+    }
+
+    public Soumission resultatRecette(String projet, String commit, int buildNumber, String digest,
+                                      boolean saine) throws SQLException {
+        return transitionRecette(projet, commit, buildNumber, digest, Soumission.Statut.DEPLOYING,
+            saine ? Soumission.Statut.READY : Soumission.Statut.DEPLOY_FAILED);
+    }
+
+    private Soumission transitionRecette(String projet, String commit, int buildNumber, String digest,
+                                         Soumission.Statut depart, Soumission.Statut arrivee) throws SQLException {
+        ResultatBuild.validerCommit(commit);
+        ResultatBuild.validerDigest(digest);
+        try (var connexion = source.getConnection();
+             var requete = connexion.prepareStatement("""
+                 UPDATE soumission SET statut = ?
+                 WHERE projet = ? AND commit_sha = ? AND build_number = ? AND digest = ?
+                   AND statut IN (?, ?)
+                 RETURNING *
+                 """)) {
+            requete.setString(1, arrivee.name());
+            requete.setString(2, projet);
+            requete.setString(3, commit);
+            requete.setInt(4, buildNumber);
+            requete.setString(5, digest);
+            requete.setString(6, depart.name());
+            requete.setString(7, arrivee.name());
+            return lireUne(requete.executeQuery(), "Recette refusée : état, build ou digest incompatible");
+        }
+    }
+
     private Soumission lireUne(ResultSet resultat, String erreur) throws SQLException {
         try (resultat) {
             if (!resultat.next()) {

@@ -86,4 +86,25 @@ class DepotSoumissionsTest {
         assertThrows(IllegalStateException.class, () ->
             depot.enregistrerResultat("repetition", V2, new ResultatBuild(V2, 2, false)));
     }
+
+    @Test
+    void recetteProtegeLeDigestEtEnregistreLaSante() throws SQLException {
+        var depot = new DepotSoumissions(source);
+        String projet = "recette";
+        depot.soumettre(projet, V2);
+        depot.enregistrerResultat(projet, V2, new ResultatBuild(V2, 8, true));
+        assertThrows(IllegalStateException.class, () -> depot.autoriserRecette(projet, V2, 8, DIGEST));
+        depot.enregistrerDigest(projet, V2, 8, DIGEST);
+        assertThrows(IllegalStateException.class, () -> depot.resultatRecette(projet, V2, 8, DIGEST, true));
+        assertThrows(IllegalStateException.class, () -> depot.autoriserRecette(projet, V2, 8, "sha256:" + "2".repeat(64)));
+        assertEquals(Soumission.Statut.DEPLOYING, depot.autoriserRecette(projet, V2, 8, DIGEST).statut());
+        assertEquals(Soumission.Statut.READY, depot.resultatRecette(projet, V2, 8, DIGEST, true).statut());
+        assertThrows(IllegalStateException.class, () -> depot.resultatRecette(projet, V2, 8, DIGEST, false));
+        assertEquals(DIGEST, depot.trouver(projet, V2).digest());
+        depot.soumettre(projet, V1);
+        depot.enregistrerResultat(projet, V1, new ResultatBuild(V1, 9, true));
+        depot.enregistrerDigest(projet, V1, 9, DIGEST);
+        depot.autoriserRecette(projet, V1, 9, DIGEST);
+        assertEquals(Soumission.Statut.DEPLOY_FAILED, depot.resultatRecette(projet, V1, 9, DIGEST, false).statut());
+    }
 }
