@@ -1,0 +1,38 @@
+{
+  "mode": "simulation locale du déploiement progressif, deux conteneurs Docker, sans cluster",
+  "cas": "candidate-saine (DELAY_MS=0)",
+  "commit": "3ca67788baf6c5aa2351b575a720084d9d4562cc",
+  "debut": "2026-12-30T10:07:09+00:00",
+  "images": {
+    "stable": "localhost:5051/code212/reservations@sha256:891945992bebc1e339cebb085f9ae7339205dd034e23a59b765bdcc8f0b72719",
+    "candidate": "localhost:5051/code212/reservations@sha256:891945992bebc1e339cebb085f9ae7339205dd034e23a59b765bdcc8f0b72719"
+  },
+  "regle": {
+    "metrique": "latence p95",
+    "seuil_ms": 300.0,
+    "erreurs_max": 0.01,
+    "duree_s": 60,
+    "min_requetes": 100,
+    "part_candidate": 0.2
+  },
+  "duree_observee_s": 60.0,
+  "requetes_totales": 600,
+  "part_candidate_observee": 0.2,
+  "stable_temoin": {
+    "requetes": 120,
+    "p50_ms": 8.2,
+    "p95_ms": 25.0,
+    "taux_erreur": 0.0
+  },
+  "candidate": {
+    "requetes": 120,
+    "p50_ms": 8.7,
+    "p95_ms": 27.6,
+    "taux_erreur": 0.0
+  },
+  "sante_candidate_avant": 200,
+  "decision": "PROMOUVOIR",
+  "motif": "p95 27.6 ms <= seuil 300 ms",
+  "etat_candidate_apres": "running",
+  "stable_apres_decision": "20/20 réponses HTTP 200"
+}

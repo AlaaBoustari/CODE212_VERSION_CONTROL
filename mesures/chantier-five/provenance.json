@@ -1,0 +1,6 @@
+{
+  "commit" : "3ca67788baf6c5aa2351b575a720084d9d4562cc",
+  "buildNumber" : 1,
+  "image" : "localhost:5051/code212/reservations",
+  "digest" : "sha256:891945992bebc1e339cebb085f9ae7339205dd034e23a59b765bdcc8f0b72719"
+}
