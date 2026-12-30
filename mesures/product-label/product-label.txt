@@ -1,0 +1,14 @@
+Parcours des états enregistrés dans PostgreSQL
+V1  2306fb5  build 1  VERIFYING -> TO_FIX
+V2  b81fded  build 2  VERIFYING -> VERIFIED -> DEPLOYING -> READY
+V3  6fd3b01  build 3  VERIFYING -> VERIFIED -> DEPLOYING -> DEPLOY_FAILED
+
+Demande de Product Label (validateur simulé)
+V1  Product Label refusé : la version est TO_FIX, READY attendu
+V2  ATTRIBUÉ
+    commit      b81fded6caa8726e0812868206f87323835fb6ff
+    build       2
+    digest      sha256:3deec977a999b7b854f2df33cf792a1e8cc9b0c3eb008c0113d5f5b68a46da2e
+    validateur  validateur-demo
+    date        2026-12-30T16:17:26.540392Z
+V3  Product Label refusé : la version est DEPLOY_FAILED, READY attendu
