@@ -107,4 +107,38 @@ class DepotSoumissionsTest {
         depot.autoriserRecette(projet, V1, 9, DIGEST);
         assertEquals(Soumission.Statut.DEPLOY_FAILED, depot.resultatRecette(projet, V1, 9, DIGEST, false).statut());
     }
+
+    @Test
+    void leProductLabelEstReserveALaVersionReady() throws SQLException {
+        var depot = new DepotSoumissions(source);
+        String projet = "label";
+        // V1 : build rouge, TO_FIX.
+        depot.soumettre(projet, V1);
+        depot.enregistrerResultat(projet, V1, new ResultatBuild(V1, 1, false));
+        assertThrows(IllegalStateException.class, () -> depot.attribuerLabel(projet, V1, 1, DIGEST, "validateur"));
+        // V2 : refus à chaque étape avant READY.
+        depot.soumettre(projet, V2);
+        depot.enregistrerResultat(projet, V2, new ResultatBuild(V2, 2, true));
+        depot.enregistrerDigest(projet, V2, 2, DIGEST);
+        assertThrows(IllegalStateException.class, () -> depot.attribuerLabel(projet, V2, 2, DIGEST, "validateur"));
+        depot.autoriserRecette(projet, V2, 2, DIGEST);
+        assertThrows(IllegalStateException.class, () -> depot.attribuerLabel(projet, V2, 2, DIGEST, "validateur"));
+        depot.resultatRecette(projet, V2, 2, DIGEST, true);
+        assertThrows(IllegalStateException.class, () ->
+            depot.attribuerLabel(projet, V2, 2, "sha256:" + "2".repeat(64), "validateur"));
+        assertThrows(IllegalStateException.class, () -> depot.trouverLabel(projet, V2));
+        var label = depot.attribuerLabel(projet, V2, 2, DIGEST, "validateur");
+        assertEquals(V2, label.commit());
+        assertEquals(2, label.buildNumber());
+        assertEquals(DIGEST, label.digest());
+        assertEquals(label, depot.attribuerLabel(projet, V2, 2, DIGEST, "autre"));
+        // V3 : échec de la recette, DEPLOY_FAILED.
+        String v3 = "c".repeat(40);
+        depot.soumettre(projet, v3);
+        depot.enregistrerResultat(projet, v3, new ResultatBuild(v3, 3, true));
+        depot.enregistrerDigest(projet, v3, 3, DIGEST);
+        depot.autoriserRecette(projet, v3, 3, DIGEST);
+        depot.resultatRecette(projet, v3, 3, DIGEST, false);
+        assertThrows(IllegalStateException.class, () -> depot.attribuerLabel(projet, v3, 3, DIGEST, "validateur"));
+    }
 }

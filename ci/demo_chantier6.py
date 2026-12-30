@@ -23,6 +23,7 @@ from pathlib import Path
 
 RACINE = Path(__file__).resolve().parent.parent
 PROJET = "reservations-chantier6"
+VALIDATEUR = "validateur-demo"
 REGISTRE, BASE, RECETTE = "code212-chantier6-registry", "code212-chantier6-suivi", "code212-chantier6-recette"
 PORT_REGISTRE, PORT_BASE = 5052, 55436
 PORTS_RECETTE = {"V2": 18086, "V3": 18087}
@@ -94,6 +95,8 @@ class Livraison:
         self.source = cloner(dossier)
         self.outil = dossier / "outil"
         self.evenements = dossier / "evenements.csv"
+        self.parcours = {}  # commit -> états successifs
+        self.versions = {}
         with open(self.evenements, "w", newline="", encoding="utf-8") as fichier:
             csv.writer(fichier, lineterminator="\n").writerow(COLONNES)
         self.env = dict(os.environ, CODE212_DB_URL=f"jdbc:postgresql://127.0.0.1:{PORT_BASE}/postgres",
@@ -106,10 +109,48 @@ class Livraison:
                 (PROJET, revision, sha, evenement, horodatage, build, digest))
         print(f"{horodatage}  {revision}  {evenement:13} {sha[:7]} {digest[:19]}", flush=True)
 
-    def projets(self, *arguments):
+    def projets(self, *arguments, refus=False):
         """CLI des chantiers 1 à 4, compilée depuis la révision de départ et non depuis la version testée."""
         chemin = os.pathsep.join((str(self.outil / "reservations-1.0.0.jar"), str(self.outil / "lib" / "*")))
-        return executer("java", "-cp", chemin, "ma.uca.code212.projets.Projets", *arguments, env=self.env).stdout
+        # Encodage imposé : sous Windows, Java écrirait les accents dans la page de code locale.
+        fini = executer("java", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-cp", chemin,
+                        "ma.uca.code212.projets.Projets", *arguments, env=self.env, code_attendu=1 if refus else 0)
+        if refus:
+            erreur = re.search(r"IllegalStateException: (.*)", fini.stderr)
+            if not erreur:
+                raise RuntimeError(f"Refus attendu, autre erreur obtenue :\n{fini.stderr[-2000:]}")
+            return erreur.group(1).strip()
+        # Les commandes de suivi affichent la ligne de la table soumission : on en garde les changements d'état.
+        for ligne in fini.stdout.splitlines():
+            if ligne.startswith("{") and '"statut"' in ligne:
+                etat = json.loads(ligne)
+                parcours = self.parcours.setdefault(etat["commit"], [])
+                if etat["statut"] not in parcours:
+                    parcours.append(etat["statut"])
+        return fini.stdout
+
+    def attribuer_labels(self, versions):
+        """Le validateur (simulé) demande le Product Label pour chaque version. Seule V2 doit l'obtenir."""
+        digest_v2 = versions["V2"]["digest"]
+        lignes = ["Parcours des états enregistrés dans PostgreSQL"]
+        for revision, v in versions.items():
+            lignes.append(f"{revision}  {v['sha'][:7]}  build {v['build']}  " + " -> ".join(self.parcours[v["sha"]]))
+        lignes += ["", "Demande de Product Label (validateur simulé)"]
+        for revision, v in versions.items():
+            # V1 n'a pas d'image : la demande est faite avec le digest de V2, qui ne doit pas suffire.
+            demande = ("attribuer-label", PROJET, v["sha"], v["build"], v["digest"] or digest_v2, VALIDATEUR)
+            if revision == "V2":
+                label = json.loads(self.projets(*demande).strip().splitlines()[-1])
+                (self.dossier / "V2-product-label.json").write_text(
+                    json.dumps(label, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                lignes += [f"{revision}  ATTRIBUÉ", f"    commit      {label['commit']}",
+                           f"    build       {label['buildNumber']}", f"    digest      {label['digest']}",
+                           f"    validateur  {label['validateur']}", f"    date        {label['attribueLe']}"]
+            else:
+                lignes.append(f"{revision}  {self.projets(*demande, refus=True)}")
+        texte = "\n".join(lignes) + "\n"
+        (self.dossier / "product-label.txt").write_text(texte, encoding="utf-8")
+        print("\n" + texte)
 
     def preparer(self):
         executer("mvn", "-B", "-Dmaven.test.skip=true", "clean", "package", cwd=self.source)
@@ -138,6 +179,7 @@ class Livraison:
 
     def livrer(self, revision, build, sha, date_commit):
         self.noter(revision, sha, "COMMIT", date_commit)
+        self.versions[revision] = {"sha": sha, "build": build, "digest": ""}
         self.projets("soumettre", PROJET, sha)
         self.noter(revision, sha, "BUILD_DEBUT", build=build)
         code, _, _, _ = maven(self.source, self.dossier / f"{revision}-maven.log", True)
@@ -155,7 +197,7 @@ class Livraison:
                  "--label", f"org.opencontainers.image.revision={sha}", "--tag", f"{image}:{sha}",
                  "--metadata-file", meta, ".", cwd=self.source)
         reference = self.projets("provenance", sha, build, image, meta, provenance).strip()
-        digest = reference.split("@")[1]
+        digest = self.versions[revision]["digest"] = reference.split("@")[1]
         self.projets("verifier", provenance, sha, build, reference)
         self.projets("digest", PROJET, sha, build, digest)
 
@@ -176,7 +218,7 @@ class Livraison:
         self.preparer()
         depart = executer("git", "rev-parse", "HEAD", cwd=self.source).stdout.strip()
         executer("git", "switch", "-q", "-c", "demo/chantier-six", cwd=self.source)
-        migration = "src/main/resources/db/migration/V3__index_statut.sql"
+        migration = "src/main/resources/db/migration/V4__index_statut.sql"
         dockerfile = (self.source / "Dockerfile").read_text(encoding="utf-8")
         etats = {}
         # V1 : colonne inexistante, Flyway échoue dans DepotSoumissionsTest.
@@ -200,6 +242,7 @@ class Livraison:
         print(f"\n{table}\nV2 accessible après l'échec de V3 : {v2_accessible}")
         if etats != {"V1": "TO_FIX", "V2": "READY", "V3": "DEPLOY_FAILED"} or not v2_accessible:
             raise RuntimeError(f"Parcours inattendu : {etats}")
+        self.attribuer_labels(self.versions)
 
 
 def attendre(url, secondes, erreur=True):
