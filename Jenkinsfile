@@ -6,9 +6,15 @@ pipeline {
         disableConcurrentBuilds()
     }
 
+    environment {
+        // Chantier 6 : JVM de courte durée. Compilation C1 seule, mêmes tests et même SBOM.
+        JAVA_TOOL_OPTIONS = '-XX:TieredStopAtLevel=1 -XX:+UseSerialGC'
+    }
+
     parameters {
         string(name: 'REVISION', defaultValue: '', description: 'SHA Git complet. Vide : révision SCM du job.')
         string(name: 'PROJET', defaultValue: '', description: 'Nom de la soumission. Vide : CI sans écriture en base.')
+        string(name: 'VERSION', defaultValue: '', description: 'Identifiant de révision (V1, V2...). Vide : SHA.')
         string(name: 'IMAGE_OCI', defaultValue: '', description: 'Dépôt OCI du labo, sans tag.')
         string(name: 'IMAGE_CANDIDATE', defaultValue: '', description: 'Référence OCI à vérifier. Vide : image publiée par ce build.')
         booleanParam(name: 'MIGRATION_INVALIDE', defaultValue: false, description: 'Démonstration Flyway rouge.')
@@ -39,6 +45,7 @@ pipeline {
         stage('Vérifications Maven') {
             steps {
                 script {
+                    env.DEBUT_BUILD = sh(script: 'date +%Y-%m-%dT%H:%M:%S%:z', returnStdout: true).trim()
                     int code = sh(script: '''
                         mvn -B clean verify \
                             -Ddemo.migration.invalide="$MIGRATION_INVALIDE" \
@@ -47,6 +54,19 @@ pipeline {
                     sh 'mkdir -p target'
                     writeFile file: 'target/resultat-build.json',
                         text: """{"commit":"${env.SHA_SOURCE}","buildNumber":${env.BUILD_NUMBER},"passed":${code == 0}}\n"""
+                    // Chantier 6 : mêmes colonnes que ci/livraison.py. La recette ajoute DEPLOIEMENT et READY.
+                    withEnv(["RESULTAT=${code == 0 ? 'BUILD_OK' : 'BUILD_KO'}"]) {
+                        sh '''
+                            set -eu
+                            cle="${PROJET:-reservations},${VERSION:-$SHA_SOURCE},$SHA_SOURCE"
+                            {
+                                echo "projet,revision,commit_sha,evenement,horodatage,build,digest"
+                                echo "$cle,COMMIT,$(git show -s --format=%cI HEAD),,"
+                                echo "$cle,BUILD_DEBUT,$DEBUT_BUILD,$BUILD_NUMBER,"
+                                echo "$cle,$RESULTAT,$(date +%Y-%m-%dT%H:%M:%S%:z),$BUILD_NUMBER,"
+                            } > target/evenements.csv
+                        '''
+                    }
                     if (params.PROJET && !params.MIGRATION_INVALIDE && !params.PACT_SANS_COMMIT) {
                         if (code != 0) {
                             sh 'mvn -B -Dmaven.test.skip=true package'
@@ -64,7 +84,7 @@ pipeline {
             post {
                 always {
                     junit testResults: 'target/surefire-reports/TEST-*.xml', allowEmptyResults: true
-                    archiveArtifacts artifacts: 'target/pacts/*.json,target/resultat-build.json,target/bom.json',
+                    archiveArtifacts artifacts: 'target/pacts/*.json,target/resultat-build.json,target/bom.json,target/evenements.csv',
                         allowEmptyArchive: true
                 }
             }

@@ -103,3 +103,36 @@ powershell -ExecutionPolicy Bypass -File ci/demo-chantier5.ps1
 Le script lance `mvn clean verify`, publie l'image, vérifie sa provenance, puis mesure une candidate saine (`DELAY_MS=0`) et une candidate dégradée (`DELAY_MS=400`) avec la même image. Les preuves sont dans `work/chantier-five/<date-heure>/`. Celles du rapport sont conservées dans `mesures/chantier-five/` (JSON de décision et CSV de toutes les requêtes). Les latences varient d'une machine à l'autre.
 
 Tests de la règle : `python -m unittest discover -s ci`. Nettoyage : `docker rm -f code212-chantier5-stable code212-chantier5-candidate code212-chantier5-registry`.
+
+## Chantier 6 : mesurer le délai et la fréquence de livraison
+
+Mode exécuté : **exécution locale**, sans Jenkins ni cluster. Les builds 1 à 3 sont des numéros locaux. Maven, PostgreSQL, le registre, les images et la recette Docker sont réels. L'autorisation de l'encadrant est automatique dans la démonstration.
+
+| Indicateur | Définition |
+| --- | --- |
+| Délai commit-recette | instant `READY` moins instant `COMMIT`, pour les versions `READY` seulement |
+| Fréquence | versions `READY` dans la période `[début, fin[`, divisées par sa durée en jours |
+
+Refaire les calculs du rapport (Python 3.11+, sans dépendance) :
+
+```sh
+python ci/livraison.py indicateurs mesures/chantier-six/exemple-reconstitue.csv --debut 2026-12-15T00:00:00+01:00 --fin 2026-12-16T00:00:00+01:00
+python ci/livraison.py indicateurs mesures/chantier-six/evenements.csv --debut 2026-12-30T00:00:00+01:00 --fin 2026-12-31T00:00:00+01:00
+python ci/livraison.py comparer mesures/chantier-six/runs.csv
+python -m unittest discover -s ci
+```
+
+Le script refuse un SHA, un build ou un digest qui change au sein d'une révision, ainsi qu'un `READY` sans build vert.
+
+Produire de nouvelles mesures (Docker démarré, Maven, Java 17+) : `python ci/demo_chantier6.py livraison` (environ 6 min), puis `python ci/demo_chantier6.py comparaison` (environ 11 min). Le script travaille dans un clone sous `work/chantier-six/` et supprime ses conteneurs à la fin.
+
+| Fichier de `mesures/chantier-six/` | Contenu |
+| --- | --- |
+| `exemple-reconstitue.csv` | Exemple fictif reconstitué d'après l'énoncé (V2 en 13 min), le CSV d'origine n'ayant pas été fourni |
+| `evenements.csv`, `indicateurs.json` | Événements réels de V1, V2, V3 et résultat |
+| `runs.csv`, `comparaison.json` | Durées des 11 builds et comparaison |
+| `soumissions.csv` | État final de la table PostgreSQL de suivi |
+| `V1-echec.txt`, `V2-provenance.json` | Cause de l'échec de V1, provenance de l'image livrée |
+| `versions.bundle` | Commits de V1, V2, V3 : `git fetch mesures/chantier-six/versions.bundle demo/chantier-six` puis `git log FETCH_HEAD` |
+
+Amélioration retenue : `JAVA_TOOL_OPTIONS='-XX:TieredStopAtLevel=1 -XX:+UseSerialGC'` dans le `Jenkinsfile`. L'option Maven `-o` a été écartée : hors ligne, CycloneDX est ignoré et le SBOM disparaît sans faire échouer le build. Le `Jenkinsfile` archive aussi `target/evenements.csv` (paramètre `VERSION` pour nommer la révision). La recette doit y ajouter `DEPLOIEMENT` puis `READY` ou `DEPLOY_FAILED`.
