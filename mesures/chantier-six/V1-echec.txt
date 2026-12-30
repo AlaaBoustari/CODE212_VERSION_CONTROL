@@ -1,0 +1,6 @@
+# V1, build local 1 : extrait de la sortie Maven
+Caused by: org.postgresql.util.PSQLException: ERROR: column "statu" does not exist
+Message    : ERROR: column "statu" does not exist
+SQL State  : 42703
+[ERROR] Tests run: 22, Failures: 0, Errors: 1, Skipped: 0
+[INFO] BUILD FAILURE

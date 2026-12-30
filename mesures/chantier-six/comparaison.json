@@ -1,0 +1,22 @@
+{
+  "commit": "d18e7ac3f73fa55dc534e04c8b7268ca6b81ce49",
+  "tests": 25,
+  "sbom": "oui",
+  "avant": {
+    "n": 5,
+    "mediane_s": 63.7,
+    "min_s": 61.7,
+    "max_s": 78.9,
+    "telechargements": 0
+  },
+  "apres": {
+    "n": 5,
+    "mediane_s": 50.4,
+    "min_s": 44.1,
+    "max_s": 53.6,
+    "telechargements": 0
+  },
+  "gain_s": 13.3,
+  "gain_pct": 20.9,
+  "plages_disjointes": true
+}
