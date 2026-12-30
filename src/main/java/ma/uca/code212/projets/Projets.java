@@ -45,6 +45,8 @@ public final class Projets {
                 afficher(depot().resultatRecette(args[1], args[2], Integer.parseInt(args[3]), args[4],
                     Boolean.parseBoolean(args[5])));
             }
+            case "attribuer-label" -> afficher(depot().attribuerLabel(args[1], args[2],
+                Integer.parseInt(args[3]), args[4], args[5]));
             default -> throw new IllegalArgumentException("Commande inconnue : " + args[0]);
         }
     }
@@ -58,7 +60,7 @@ public final class Projets {
         return new DepotSoumissions(source);
     }
 
-    private static void afficher(Soumission soumission) throws Exception {
-        System.out.println(ClientBuild.JSON.writeValueAsString(soumission));
+    private static void afficher(Object valeur) throws Exception {
+        System.out.println(ClientBuild.JSON.writeValueAsString(valeur));
     }
 }

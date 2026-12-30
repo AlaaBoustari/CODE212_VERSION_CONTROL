@@ -2,6 +2,7 @@ package ma.uca.code212.projets;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.OffsetDateTime;
 import javax.sql.DataSource;
 
 public final class DepotSoumissions {
@@ -91,6 +92,59 @@ public final class DepotSoumissions {
                                       boolean saine) throws SQLException {
         return transitionRecette(projet, commit, buildNumber, digest, Soumission.Statut.DEPLOYING,
             saine ? Soumission.Statut.READY : Soumission.Statut.DEPLOY_FAILED);
+    }
+
+    // Seule une version READY reçoit le label. Une répétition renvoie la première décision.
+    public ProductLabel attribuerLabel(String projet, String commit, int buildNumber, String digest,
+                                       String validateur) throws SQLException {
+        ResultatBuild.validerCommit(commit);
+        ResultatBuild.validerDigest(digest);
+        if (validateur == null || validateur.isBlank()) {
+            throw new IllegalArgumentException("Validateur manquant");
+        }
+        var soumission = trouver(projet, commit);
+        if (soumission.statut() != Soumission.Statut.READY) {
+            throw new IllegalStateException("Product Label refusé : la version est " + soumission.statut()
+                + ", READY attendu");
+        }
+        if (soumission.buildNumber() != buildNumber || !digest.equals(soumission.digest())) {
+            throw new IllegalStateException("Product Label refusé : build ou digest différent de la version READY");
+        }
+        // READY est un état final : la condition est vérifiée à nouveau dans la même requête.
+        try (var connexion = source.getConnection();
+             var requete = connexion.prepareStatement("""
+                 INSERT INTO product_label (projet, commit_sha, build_number, digest, validateur)
+                 SELECT projet, commit_sha, build_number, digest, ? FROM soumission
+                 WHERE projet = ? AND commit_sha = ? AND build_number = ? AND digest = ? AND statut = 'READY'
+                 ON CONFLICT (projet, commit_sha) DO NOTHING
+                 """)) {
+            requete.setString(1, validateur);
+            requete.setString(2, projet);
+            requete.setString(3, commit);
+            requete.setInt(4, buildNumber);
+            requete.setString(5, digest);
+            requete.executeUpdate();
+        }
+        return trouverLabel(projet, commit);
+    }
+
+    public ProductLabel trouverLabel(String projet, String commit) throws SQLException {
+        try (var connexion = source.getConnection();
+             var requete = connexion.prepareStatement("""
+                 SELECT * FROM product_label WHERE projet = ? AND commit_sha = ?
+                 """)) {
+            requete.setString(1, projet);
+            requete.setString(2, commit);
+            try (var resultat = requete.executeQuery()) {
+                if (!resultat.next()) {
+                    throw new IllegalStateException("Aucun Product Label pour cette version");
+                }
+                return new ProductLabel(resultat.getString("projet"), resultat.getString("commit_sha"),
+                    resultat.getInt("build_number"), resultat.getString("digest"),
+                    resultat.getString("validateur"),
+                    resultat.getObject("attribue_le", OffsetDateTime.class).toString());
+            }
+        }
     }
 
     private Soumission transitionRecette(String projet, String commit, int buildNumber, String digest,

@@ -78,6 +78,10 @@ Pour arrêter les ressources dédiées après la démonstration : `docker stop c
 
 La migration Flyway V2 étend les états. Après autorisation de l'encadrant, `ci/projets autoriser-recette PROJET SHA BUILD DIGEST` fait passer `VERIFIED` à `DEPLOYING` uniquement pour le build et le digest déjà attestés. `ci/projets resultat-recette PROJET SHA BUILD DIGEST true|false` enregistre `READY` ou `DEPLOY_FAILED` après contrôle réel. Les commandes exigent les paramètres PostgreSQL du chantier 1. Les tests PostgreSQL vérifient le refus d'une autre image et l'impossibilité d'attribuer un résultat avant autorisation. Le retour en Git à une version déjà validée ne réécrit pas son résultat de build ni son digest historique.
 
+### Product Label
+
+La migration Flyway V3 crée la table `product_label`. `ci/projets attribuer-label PROJET SHA BUILD DIGEST VALIDATEUR` enregistre la décision du validateur avec le commit, le build et le digest. La commande refuse une version qui n'est pas `READY`, ainsi qu'un build ou un digest différent. Une répétition renvoie la première décision. `python ci/demo_chantier6.py livraison` demande le label pour V1, V2 et V3 : `product-label.txt` montre les états successifs et les réponses, `V2-product-label.json` contient la décision. Le validateur est simulé dans cette démonstration.
+
 ## Chantier 5 : bloquer une version dégradée
 
 Mode exécuté : **simulation locale du déploiement progressif**, avec deux conteneurs Docker et sans cluster. Ni Argo Rollouts ni Prometheus ne sont utilisés. Les latences sont mesurées côté client par `ci/canary.py`.
